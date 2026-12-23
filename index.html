@@ -60,6 +60,12 @@
   .bar span { display:block; height:100%; }
   .hbar { display:grid; grid-template-columns:110px 1fr 90px; gap:10px; align-items:center; font-size:13px; margin:6px 0; }
   .hbar .bar { height:10px; }
+  .sbar { background:var(--soft); }
+  .sbar .sfill { display:flex; height:100%; gap:2px; }
+  .sbar .sfill span, .pd .stack100 span { transition:opacity .12s; cursor:default; }
+  .pd .dim { opacity:.18; }
+  .pd .lgi { cursor:default; border-radius:4px; }
+  #ptip { position:fixed; z-index:9999; display:none; pointer-events:none; background:#111; color:#fff; font-size:12px; line-height:1.4; padding:6px 9px; border-radius:6px; max-width:300px; font-variant-numeric:tabular-nums; box-shadow:0 2px 8px rgba(0,0,0,.18); }
   .empty { border:1px dashed var(--line); border-radius:14px; padding:28px; text-align:center; color:var(--sub); }
   .progress { position:relative; height:16px; background:var(--soft); border-radius:8px; margin:18px 0 8px; }
   .progress .fill { position:absolute; left:0; top:0; bottom:0; background:var(--ink); border-radius:8px; }
@@ -774,12 +780,42 @@ function productDetail(x, rg) {
   var t = ymd(TODAY), months = [], mv = [];
   for (var i = 11; i >= 0; i--) { var y = t.y, m = t.m - i; while (m < 1) { m += 12; y--; } months.push(String(y).slice(2) + '.' + m); mv.push([dn(y, m, 1), dn(y, m, dim(y, m))]); }
   var qs = mv.map(function (p) { var s = 0; R.forEach(function (r) { if (inc(r) && r.st === x.st && (r.color || '') === x.color && r.d >= p[0] && r.d <= p[1]) s += r.qty; }); return s; });
-  var sh6 = {}, tot = 0;
-  R.forEach(function (r) { if (r.d < rg.a || r.d > rg.b || !inc(r) || r.st !== x.st || (r.color || '') !== x.color) return; var k6 = shop6(r); sh6[k6] = (sh6[k6] || 0) + r.qty; tot += r.qty; });
-  return '<div class="grid2"><div><h3 style="margin-top:6px">사이즈별 판매수량</h3>' + hbars(sizes.map(function (z) { return { k: z.k, v: z.qty, label: n0(z.qty) + '개' }; }), tq) + '</div>' +
+  var sh6 = {}, tot = 0, zc = {};
+  R.forEach(function (r) { if (r.d < rg.a || r.d > rg.b || !inc(r) || r.st !== x.st || (r.color || '') !== x.color) return; var k6 = shop6(r); sh6[k6] = (sh6[k6] || 0) + r.qty; tot += r.qty; var zz = zc[r.size] || (zc[r.size] = {}); zz[k6] = (zz[k6] || 0) + r.qty; });
+  var CH = Object.keys(SHOPC);
+  var szRows = sizes.map(function (z) {
+    var w = tq ? Math.max(0, z.qty) / tq * 100 : 0, zz = zc[z.k] || {}, pos = 0;
+    CH.forEach(function (c) { pos += Math.max(0, zz[c] || 0); });
+    var segs = CH.filter(function (c) { return (zz[c] || 0) > 0; }).map(function (c) {
+      return '<span data-ch="' + esc(c) + '" data-tip="' + esc(z.k + ' · ' + c + ' ' + n0(zz[c]) + '개') + '" style="width:' + (pos ? zz[c] / pos * 100 : 0) + '%;background:' + SHOPC[c] + '"></span>';
+    }).join('');
+    return '<div class="hbar"><span>' + esc(z.k) + '</span><div class="bar sbar"><div class="sfill" style="width:' + w + '%">' + segs + '</div></div><span class="num" style="text-align:right">' + n0(z.qty) + '개</span></div>';
+  }).join('');
+  function chTip(c) {
+    var parts = sizes.filter(function (z) { return zc[z.k] && zc[z.k][c]; }).map(function (z) { return z.k + ' ' + n0(zc[z.k][c]); });
+    return c + ' ' + n0(sh6[c] || 0) + '개' + (parts.length ? ' · ' + parts.join(' / ') : '');
+  }
+  var chs = CH.filter(function (c) { return (sh6[c] || 0) > 0; });
+  var chBlock = tot ? '<div class="stack100">' + chs.map(function (c) { return '<span data-ch="' + esc(c) + '" data-tip="' + esc(chTip(c)) + '" style="width:' + (Math.max(0, sh6[c]) / tot * 100) + '%;background:' + SHOPC[c] + '"></span>'; }).join('') + '</div>' +
+    '<div class="lg">' + chs.map(function (c) { return '<span data-ch="' + esc(c) + '" data-tip="' + esc(chTip(c)) + '" class="lgi"><i style="background:' + SHOPC[c] + '"></i>' + esc(c) + '<b>' + pct(sh6[c] / tot) + '</b> <span class="muted">' + n0(sh6[c]) + '개</span></span>'; }).join('') + '</div>' +
+    '<div class="note">판매처 막대나 이름에 마우스를 올리면(휴대폰은 누르면) 사이즈별 수량이 보이고, 위 사이즈 막대에서 그 판매처만 진하게 보여요.</div>' : '<div class="note">이 기간 판매 없음</div>';
+  return '<div class="pd"><div class="grid2"><div><h3 style="margin-top:6px">사이즈별 판매수량</h3>' + szRows + '</div>' +
     '<div><h3 style="margin-top:6px">최근 12개월 판매수량</h3>' + stackedBars(months, [{ name: '수량', v: qs }], ['var(--ink)'], null, true) + '</div></div>' +
-    '<h3>판매처별</h3>' + (tot ? stack100(Object.keys(SHOPC).map(function (k) { return { k: k, v: sh6[k] || 0, c: SHOPC[k], label: n0(sh6[k] || 0) + '개' }; }), tot) : '<div class="note">이 기간 판매 없음</div>');
+    '<h3>판매처별</h3>' + chBlock + '</div>';
 }
+
+/* 상세 팝업 툴팁: data-tip 위에 마우스(휴대폰은 탭) → 내용 표시, data-ch면 같은 판매처 강조 */
+(function () {
+  var tip = null, pinned = null;
+  function el() { if (!tip) { tip = document.createElement('div'); tip.id = 'ptip'; document.body.appendChild(tip); } return tip; }
+  function hl(c) { document.querySelectorAll('.pd [data-ch]').forEach(function (e) { e.classList.toggle('dim', !!c && e.getAttribute('data-ch') !== c); }); }
+  function show(t, x, y) { var d = el(); d.textContent = t.getAttribute('data-tip'); d.style.display = 'block'; place(x, y); hl(t.getAttribute('data-ch')); }
+  function place(x, y) { var d = el(), w = d.offsetWidth, h = d.offsetHeight; var L = Math.min(window.innerWidth - w - 8, Math.max(8, x + 12)), T = y - h - 12 < 8 ? y + 16 : y - h - 12; d.style.left = L + 'px'; d.style.top = T + 'px'; }
+  function hide() { if (tip) tip.style.display = 'none'; hl(null); }
+  document.addEventListener('mouseover', function (e) { if (pinned) return; var t = e.target.closest && e.target.closest('.pd [data-tip]'); if (t) show(t, e.clientX, e.clientY); else hide(); });
+  document.addEventListener('mousemove', function (e) { if (!pinned && tip && tip.style.display === 'block') place(e.clientX, e.clientY); });
+  document.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('.pd [data-tip]'); if (t) { pinned = pinned === t ? null : t; if (pinned) show(t, e.clientX, e.clientY); else hide(); } else if (pinned) { pinned = null; hide(); } }, true);
+})();
 
 /* 5) 판매처 */
 var SHOPS = ['자사몰', '러드', '8DIVISION', '오데야', '팝업'];
