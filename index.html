@@ -43,6 +43,8 @@
   table { width:100%; border-collapse:collapse; font-size:13px; }
   th { text-align:left; font-weight:500; color:var(--sub); border-bottom:1px solid var(--ink); padding:8px 8px; white-space:nowrap; }
   th.n, td.n { text-align:right; }
+  th.sortable { cursor:pointer; user-select:none; } th.sortable:hover { color:var(--ink); }
+  th.sortable .arr { font-size:10px; opacity:.35; } th.sortable.on { color:var(--ink); font-weight:700; } th.sortable.on .arr { opacity:1; }
   td { border-bottom:1px solid var(--line); padding:8px 8px; vertical-align:middle; }
   tr.click { cursor:pointer; } tr.click:hover td { background:#fafafa; }
   tr.detail td { background:#fafafa; }
@@ -226,7 +228,7 @@ var T0 = Date.now();
 window.onerror = function (m) { var el = document.getElementById('main'); if (el) el.insertAdjacentHTML('afterbegin', '<div class="empty">화면 오류: ' + String(m).replace(/</g, '&lt;') + '</div>'); };
 var D0 = Date.UTC(2020, 0, 1), DAY = 864e5;
 var S = { shop: '자사몰', shopSub: '', shopLimit: 60, tab: 'sales', period: 'year', metric: 'sales', rev: false, from: null, to: null,
-          groupDim: 'cat', colorMode: 'color', groupSel: null, season: '', pview: 'photo', cols: 6, q: '', cat: '', sort: 'qty', limit: 100, open: null };
+          groupDim: 'cat', colorMode: 'color', groupSel: null, season: '', pview: 'photo', cols: 6, q: '', cat: '', sort: 'qty', sortDir: -1, shopSort: 'qty', shopDir: -1, limit: 100, open: null };
 var DATA = null, R = [], TODAY, GROUP = {}, TARGETS = [], PROD = {}, RET = {};
 var DIRECT = { '자사몰': 1, '팝업': 1 };
 
@@ -433,6 +435,8 @@ function renderInsights(rg) {
 }
 function vals(m) { return Object.keys(m).map(function (k) { return m[k]; }); }
 function by(f) { return function (a, b) { return b[f] - a[f]; }; }
+function sortBy(f, dir) { var g = f === 'v' ? 'qty' : 'v'; return function (a, b) { return dir * (((a[f] || 0) - (b[f] || 0)) || ((a[g] || 0) - (b[g] || 0))); }; }
+function sth(key, label, cur, dir, attr) { var on = cur === key; return '<th class="n sortable' + (on ? ' on' : '') + '" ' + attr + '="' + key + '" title="눌러서 정렬 (높은 순 ↔ 낮은 순)" aria-sort="' + (on ? (dir < 0 ? 'descending' : 'ascending') : 'none') + '">' + label + ' <span class="arr">' + (on ? (dir < 0 ? '▼' : '▲') : '↕') + '</span></th>'; }
 
 /* 1) 매출 */
 function tabSales(rg) {
@@ -709,7 +713,7 @@ function productRows(rg) {
       st2: stock != null && a.life + stock > 0 ? a.life / (a.life + stock) : null };
   }).filter(function (x) { return (!S.cat || x.cat === S.cat) && (!q || (x.name + ' ' + x.color + ' ' + x.code).toUpperCase().indexOf(q) >= 0); });
   var sorts = { qty: 'qty', v: 'v', r4: 'r4', delta: 'delta', st2: 'st2' };
-  list.sort(function (a, b) { return (b[sorts[S.sort]] || 0) - (a[sorts[S.sort]] || 0); });
+  list.sort(sortBy(sorts[S.sort] || 'qty', S.sortDir || -1));
   return list;
 }
 function tabProduct(rg) {
@@ -739,7 +743,7 @@ function tabProduct(rg) {
         (x.stock != null ? '<div style="margin-top:3px">남은 재고 ' + n0(x.stock) + '장</div>' : '') + '</div>';
     }).join('') + '</div>';
   } else {
-    h += '<table><thead><tr><th></th><th>스타일</th><th>컬러</th><th>카테고리</th><th class="n">판매수량</th><th class="n">매출</th><th class="n">최근 4주</th><th class="n">정가판매</th><th class="n">남은 재고</th><th class="n">판매율</th><th class="n">첫 판매일</th><th>채널 비중</th></tr></thead><tbody>';
+    h += '<table><thead><tr><th></th><th>스타일</th><th>컬러</th><th>카테고리</th>' + sth('qty', '판매수량', S.sort, S.sortDir, 'data-psort') + sth('v', '매출', S.sort, S.sortDir, 'data-psort') + '<th class="n">최근 4주</th><th class="n">정가판매</th><th class="n">남은 재고</th><th class="n">판매율</th><th class="n">첫 판매일</th><th>채널 비중</th></tr></thead><tbody>';
     list.slice(0, S.limit).forEach(function (x) {
       var gt = x.g['자사몰'] + x.g['위탁'] + x.g['팝업'] || 1;
       h += '<tr class="click" data-open="' + esc(x.k) + '"><td style="width:48px">' + thumb(x.st, x.color) + '</td><td>' + esc(x.name) + '</td><td>' + esc(x.color || '–') + '</td><td>' + esc(x.cat) + '</td><td class="n">' + n0(x.qty) + '</td><td class="n">' + won(x.v) + '</td><td class="n">' + n0(x.r4) + '</td><td class="n">' + (x.full == null ? '–' : pct(x.full)) + '</td><td class="n">' + (x.stock == null ? '–' : n0(x.stock)) + '</td><td class="n">' + (x.st2 == null ? '–' : pct(x.st2)) + '</td><td class="n">' + ds(x.first).slice(2).replace(/-/g, '.') + '</td>' +
@@ -838,7 +842,7 @@ function tabShop(rg) {
     if (r.qty) { o.sz[r.size] = (o.sz[r.size] || 0) + r.qty; sz[r.size] = (sz[r.size] || 0) + r.qty; }
     var b = pbOf(r); if (b != null) { pbq[b] += r.qty; pbt += r.qty; }
   });
-  var rows = vals(m).sort(by('qty'));
+  var rows = vals(m).sort(sortBy(S.shopSort, S.shopDir));
   var sales = rows.reduce(function (s, x) { return s + x.sales; }, 0);
   h += '<div class="kpis" style="grid-template-columns:repeat(4,1fr);margin-top:8px">' +
     kpi('₩', '매출', won(tot.v), '') + kpi('◼', '판매수량', n0(tot.qty) + '개', '') +
@@ -847,7 +851,7 @@ function tabShop(rg) {
   var szK = Object.keys(sz).sort(function (a, b) { return sizeKey(a) - sizeKey(b); }), szT = szK.reduce(function (s, k) { return s + sz[k]; }, 0);
   h += '<div class="grid2"><div class="sec"><h3>사이즈 분포</h3>' + (szT ? hbars(szK.map(function (k) { return { k: k, v: sz[k], label: n0(sz[k]) + '개' }; }), szT) : '<div class="note">기록 없음</div>') + '</div>' +
     '<div class="sec"><h3>얼마에 팔렸나</h3><div class="pgrid4">' + PB.map(function (b, j) { return '<div class="pcell"><div class="l">' + b + '</div><div class="v">' + (pbt ? pct(pbq[j] / pbt) : '–') + '</div><div class="s">' + n0(pbq[j]) + '개</div></div>'; }).join('') + '</div>' + (pbt ? '' : '<div class="note" style="margin-top:6px">정가 정보가 없는 판매처예요.</div>') + '</div></div>';
-  h += '<h3>스타일×컬러</h3><table><thead><tr><th></th><th>스타일</th><th>컬러</th><th>카테고리</th><th class="n">판매수량</th><th class="n">매출</th><th class="n">평균 판매가</th><th class="n">정가판매</th><th>사이즈 (수량)</th></tr></thead><tbody>';
+  h += '<h3>스타일×컬러</h3><table><thead><tr><th></th><th>스타일</th><th>컬러</th><th>카테고리</th>' + sth('qty', '판매수량', S.shopSort, S.shopDir, 'data-ssort') + sth('v', '매출', S.shopSort, S.shopDir, 'data-ssort') + '<th class="n">평균 판매가</th><th class="n">정가판매</th><th>사이즈 (수량)</th></tr></thead><tbody>';
   rows.slice(0, S.shopLimit).forEach(function (x) {
     h += '<tr class="click" data-open="' + esc(x.k) + '"><td style="width:48px">' + thumb(x.st, x.color) + '</td><td>' + esc(dm.styleName[x.st]) + '</td><td>' + esc(x.color || '–') + '</td><td>' + esc(x.cat) + '</td><td class="n">' + n0(x.qty) + '</td><td class="n">' + won(x.v) + '</td><td class="n">' + (x.qty ? won(x.sales / x.qty) : '–') + '</td><td class="n">' + (x.tagQty ? pct(x.fullQty / x.tagQty) : '–') + '</td><td class="szs">' + sizeLine(x.sz) + '</td></tr>';
   });
@@ -888,7 +892,9 @@ function bindMain() {
   if ($('colP')) $('colP').onclick = function () { S.cols = Math.min(10, S.cols + 1); render(); };
   if ($('q')) $('q').oninput = debounce(function (e) { S.q = e.target.value; S.limit = 100; render(); var el = $('q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 250);
   if ($('catF')) $('catF').onchange = function (e) { S.cat = e.target.value; S.limit = 100; render(); };
-  if ($('sortF')) $('sortF').onchange = function (e) { S.sort = e.target.value; render(); };
+  if ($('sortF')) $('sortF').onchange = function (e) { S.sort = e.target.value; S.sortDir = -1; render(); };
+  document.querySelectorAll('th[data-psort]').forEach(function (t) { t.onclick = function () { var k = t.dataset.psort; if (S.sort === k) S.sortDir = -(S.sortDir || -1); else { S.sort = k; S.sortDir = -1; } render(); }; });
+  document.querySelectorAll('th[data-ssort]').forEach(function (t) { t.onclick = function () { var k = t.dataset.ssort; if (S.shopSort === k) S.shopDir = -S.shopDir; else { S.shopSort = k; S.shopDir = -1; } render(); }; });
   if ($('more')) $('more').onclick = function () { S.limit += 100; render(); };
   document.querySelectorAll('#shopSeg button').forEach(function (b) { b.onclick = function () { S.shop = b.dataset.v; S.shopSub = ''; S.shopLimit = 60; render(); }; });
   document.querySelectorAll('#subSeg button').forEach(function (b) { b.onclick = function () { S.shopSub = b.dataset.v; S.shopLimit = 60; render(); }; });
